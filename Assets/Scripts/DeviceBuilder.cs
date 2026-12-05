@@ -1,0 +1,224 @@
+using UnityEngine;
+
+// Builds the 3D jelly egg device out of simple shapes, at runtime.
+public class Device
+{
+    public Transform root, body, wingL, wingR, screen;
+    public Transform[] buttons = new Transform[3];
+    public Material shellMat, coreMat, screenMat, wingMat, bgMat;
+}
+
+public static class DeviceBuilder
+{
+    // Egg body size (full width, height, depth).
+    public static readonly Vector3 EggSize = new Vector3(2.0f, 2.4f, 0.9f);
+    public const float ScreenSize = 1.0f;
+    public static readonly Vector3 ScreenCenter = new Vector3(0f, 0.2f, 0f);
+
+    public static Material Mat(string shader) => new Material(Resources.Load<Shader>("Shaders/" + shader));
+
+    static Color Hex(int h, float a = 1f) => new Color((h >> 16) / 255f, (h >> 8 & 255) / 255f, (h & 255) / 255f, a);
+
+    static GameObject Prim(PrimitiveType t, string name, Transform parent, Material m, bool keepCollider = false)
+    {
+        var go = GameObject.CreatePrimitive(t);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        if (!keepCollider) Object.Destroy(go.GetComponent<Collider>());
+        go.GetComponent<Renderer>().sharedMaterial = m;
+        return go;
+    }
+
+    // z of the egg's front surface at (x, y)
+    static float FrontZ(float x, float y)
+    {
+        float a = x / (EggSize.x / 2), b = y / (EggSize.y / 2);
+        float k = 1f - a * a - b * b;
+        return -(EggSize.z / 2) * Mathf.Sqrt(Mathf.Max(0f, k));
+    }
+
+    public static Device Build(Texture screenTex)
+    {
+        var d = new Device();
+        d.root = new GameObject("Device").transform;
+        d.body = new GameObject("Body").transform;
+        d.body.SetParent(d.root, false);
+
+        // ---- materials ----
+        d.shellMat = Mat("HP_Jelly");
+        d.shellMat.SetColor("_Color", Hex(0xff9fd0, 0.38f));
+        d.shellMat.SetColor("_ShadeColor", Hex(0xd77ad6, 0.5f));
+        d.shellMat.SetFloat("_RimStart", 0.55f);
+        d.shellMat.SetFloat("_SpecSize", 0.9f);
+
+        d.coreMat = Mat("HP_Toon");
+        d.coreMat.SetColor("_Color", Hex(0xffc4e4));
+        d.coreMat.SetColor("_ShadeColor", Hex(0xc98ade));
+        d.coreMat.SetColor("_RimColor", Hex(0xffe9f6));
+
+        var btnMat = Mat("HP_Toon");
+        btnMat.SetColor("_Color", Hex(0xff4fa3));
+        btnMat.SetColor("_ShadeColor", Hex(0xb8307a));
+        btnMat.SetColor("_RimColor", Hex(0xffb3dc));
+        btnMat.SetFloat("_SpecSize", 0.9f);
+
+        var chainMat = Mat("HP_Toon");
+        chainMat.SetColor("_Color", Hex(0xe6e0ee));
+        chainMat.SetColor("_ShadeColor", Hex(0x8c8299));
+        chainMat.SetFloat("_SpecSize", 0.85f);
+
+        d.wingMat = Mat("HP_Jelly");
+        d.wingMat.SetColor("_Color", Hex(0xf4f0ff, 0.28f));
+        d.wingMat.SetColor("_ShadeColor", Hex(0xe0d4ff, 0.32f));
+        d.wingMat.SetFloat("_Cull", 0f);
+
+        var lineMat = Mat("HP_Unlit");
+        lineMat.SetColor("_Color", Hex(0xffffff));
+
+        // ---- body: transparent jelly shell + opaque core inside ----
+        var core = Prim(PrimitiveType.Sphere, "Core", d.body, d.coreMat);
+        core.transform.localScale = new Vector3(EggSize.x * 0.84f, EggSize.y * 0.86f, EggSize.z * 0.6f);
+        var shell = Prim(PrimitiveType.Sphere, "Shell", d.body, d.shellMat);
+        shell.transform.localScale = EggSize;
+
+        // ---- screen bezel (wavy white frame) + screen ----
+        var bezelMat = Mat("HP_Unlit");
+        bezelMat.mainTexture = MakeBezelTexture();
+        var bezel = Prim(PrimitiveType.Quad, "Bezel", d.body, bezelMat);
+        bezel.transform.localPosition = ScreenCenter + new Vector3(0, 0, -EggSize.z / 2 - 0.015f);
+        bezel.transform.localScale = Vector3.one * ScreenSize * 1.32f;
+
+        d.screenMat = Mat("HP_Screen");
+        d.screenMat.mainTexture = screenTex;
+        var scr = Prim(PrimitiveType.Quad, "Screen", d.body, d.screenMat);
+        scr.transform.localPosition = ScreenCenter + new Vector3(0, 0, -EggSize.z / 2 - 0.03f);
+        scr.transform.localScale = Vector3.one * ScreenSize;
+        d.screen = scr.transform;
+
+        // ---- three buttons ----
+        float[] bx = { -0.38f, 0f, 0.38f };
+        float by = -0.72f;
+        for (int i = 0; i < 3; i++)
+        {
+            float y = by + (i == 1 ? -0.06f : 0f);
+            var b = Prim(PrimitiveType.Cylinder, "Button" + i, d.body, btnMat, keepCollider: true);
+            b.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            b.transform.localScale = new Vector3(0.24f, 0.07f, 0.24f);
+            b.transform.localPosition = new Vector3(bx[i], y, FrontZ(bx[i], y) - 0.02f);
+            d.buttons[i] = b.transform;
+        }
+
+        // ---- little bow next to the buttons ----
+        var bowL = Prim(PrimitiveType.Sphere, "BowL", d.body, btnMat);
+        bowL.transform.localScale = new Vector3(0.12f, 0.08f, 0.05f);
+        bowL.transform.localPosition = new Vector3(0.6f, -0.5f, FrontZ(0.6f, -0.5f) - 0.02f);
+        bowL.transform.localRotation = Quaternion.Euler(0, 0, 25);
+        var bowR = Prim(PrimitiveType.Sphere, "BowR", d.body, btnMat);
+        bowR.transform.localScale = new Vector3(0.12f, 0.08f, 0.05f);
+        bowR.transform.localPosition = new Vector3(0.72f, -0.5f, FrontZ(0.72f, -0.5f) - 0.02f);
+        bowR.transform.localRotation = Quaternion.Euler(0, 0, -25);
+
+        // ---- ball chain hanging from the top right ----
+        for (int i = 0; i < 16; i++)
+        {
+            float t = i / 15f;
+            Vector3 a = new Vector3(0.55f, 1.0f, 0f), c = new Vector3(1.05f, 1.75f, 0f), e = new Vector3(1.25f, 0.55f, -0.1f);
+            Vector3 p = Vector3.Lerp(Vector3.Lerp(a, c, t), Vector3.Lerp(c, e, t), t);
+            var ball = Prim(PrimitiveType.Sphere, "Chain" + i, d.body, chainMat);
+            ball.transform.localScale = Vector3.one * 0.07f;
+            ball.transform.localPosition = p;
+        }
+
+        // ---- bat wings ----
+        d.wingL = MakeWing("WingL", d.root, d.wingMat, lineMat, true);
+        d.wingR = MakeWing("WingR", d.root, d.wingMat, lineMat, false);
+        return d;
+    }
+
+    // Bat wing outline (right side). Root at (0,0).
+    static readonly Vector2[] WingPts = {
+        new Vector2(0.00f, -0.30f), new Vector2(0.22f, -0.12f), new Vector2(0.42f, -0.40f),
+        new Vector2(0.58f, -0.08f), new Vector2(0.86f, -0.26f), new Vector2(0.96f, 0.10f),
+        new Vector2(1.22f, 0.06f), new Vector2(1.16f, 0.48f), new Vector2(1.08f, 0.86f),
+        new Vector2(0.70f, 0.70f), new Vector2(0.34f, 0.50f), new Vector2(0.00f, 0.36f),
+    };
+    static readonly int[] FingerTips = { 2, 4, 6, 8 };
+
+    static Transform MakeWing(string name, Transform parent, Material m, Material lineMat, bool left)
+    {
+        var pivot = new GameObject(name).transform;
+        pivot.SetParent(parent, false);
+        pivot.localPosition = new Vector3(left ? -0.9f : 0.9f, 0.25f, 0.05f);
+
+        float sx = left ? -1f : 1f;
+        var center = new Vector2(0.45f, 0.22f);
+        var verts = new Vector3[WingPts.Length + 1];
+        var normals = new Vector3[verts.Length];
+        verts[0] = new Vector3(center.x * sx, center.y, 0);
+        for (int i = 0; i < WingPts.Length; i++) verts[i + 1] = new Vector3(WingPts[i].x * sx, WingPts[i].y, 0);
+        for (int i = 0; i < normals.Length; i++) normals[i] = new Vector3(0, 0.25f, -1f).normalized;
+        var tris = new int[WingPts.Length * 3];
+        for (int i = 0; i < WingPts.Length; i++)
+        {
+            tris[i * 3] = 0;
+            tris[i * 3 + 1] = 1 + i;
+            tris[i * 3 + 2] = 1 + (i + 1) % WingPts.Length;
+        }
+        var mesh = new Mesh { name = name };
+        mesh.vertices = verts; mesh.normals = normals; mesh.triangles = tris;
+        mesh.RecalculateBounds();
+
+        var go = new GameObject(name + "Mesh");
+        go.transform.SetParent(pivot, false);
+        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+        go.AddComponent<MeshRenderer>().sharedMaterial = m;
+
+        // white acrylic edge
+        var edge = new GameObject("Edge").AddComponent<LineRenderer>();
+        edge.transform.SetParent(go.transform, false);
+        edge.useWorldSpace = false; edge.loop = true;
+        edge.widthMultiplier = 0.035f;
+        edge.sharedMaterial = lineMat;
+        edge.positionCount = WingPts.Length;
+        for (int i = 0; i < WingPts.Length; i++) edge.SetPosition(i, new Vector3(WingPts[i].x * sx, WingPts[i].y, -0.01f));
+
+        // finger bones
+        foreach (int tip in FingerTips)
+        {
+            var bone = new GameObject("Bone").AddComponent<LineRenderer>();
+            bone.transform.SetParent(go.transform, false);
+            bone.useWorldSpace = false;
+            bone.widthMultiplier = 0.02f;
+            bone.sharedMaterial = lineMat;
+            bone.positionCount = 2;
+            bone.SetPosition(0, new Vector3(0.05f * sx, 0.3f, -0.01f));
+            bone.SetPosition(1, new Vector3(WingPts[tip].x * sx, WingPts[tip].y, -0.01f));
+        }
+        return pivot;
+    }
+
+    // Wavy white frame with a pink inner line; transparent outside.
+    static Texture2D MakeBezelTexture()
+    {
+        const int N = 132;
+        var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        var px = new Color32[N * N];
+        Color32 white = new Color32(255, 246, 251, 255), pink = new Color32(255, 159, 208, 255), clear = new Color32(0, 0, 0, 0);
+        float half = N / 2f;
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float dx = Mathf.Abs(x + 0.5f - half), dy = Mathf.Abs(y + 0.5f - half);
+                // wavy edge
+                float along = (dx > dy) ? y : x;
+                float wave = Mathf.Sin(along * 0.18f) * 2.5f;
+                float edge = Mathf.Max(dx, dy) - wave;
+                Color32 c = clear;
+                if (edge < half - 3) c = white;
+                if (Mathf.Max(dx, dy) < 52 && Mathf.Max(dx, dy) >= 50) c = pink;
+                px[y * N + x] = c;
+            }
+        tex.SetPixels32(px); tex.Apply();
+        return tex;
+    }
+}
