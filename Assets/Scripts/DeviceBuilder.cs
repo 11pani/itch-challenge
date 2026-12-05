@@ -49,7 +49,7 @@ public static class DeviceBuilder
         d.shellMat.SetColor("_Color", Hex(0xff9fd0, 0.38f));
         d.shellMat.SetColor("_ShadeColor", Hex(0xd77ad6, 0.5f));
         d.shellMat.SetFloat("_RimStart", 0.55f);
-        d.shellMat.SetFloat("_SpecSize", 0.9f);
+        d.shellMat.SetFloat("_SpecSize", 0.975f);
 
         d.coreMat = Mat("HP_Toon");
         d.coreMat.SetColor("_Color", Hex(0xffc4e4));
@@ -161,8 +161,10 @@ public static class DeviceBuilder
         for (int i = 0; i < WingPts.Length; i++)
         {
             tris[i * 3] = 0;
-            tris[i * 3 + 1] = 1 + i;
-            tris[i * 3 + 2] = 1 + (i + 1) % WingPts.Length;
+            int a = 1 + i, b = 1 + (i + 1) % WingPts.Length;
+            // mirrored wing needs the opposite winding so its front faces the camera
+            tris[i * 3 + 1] = left ? a : b;
+            tris[i * 3 + 2] = left ? b : a;
         }
         var mesh = new Mesh { name = name };
         mesh.vertices = verts; mesh.normals = normals; mesh.triangles = tris;
