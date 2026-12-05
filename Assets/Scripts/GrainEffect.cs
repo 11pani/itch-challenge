@@ -4,9 +4,9 @@ using UnityEngine;
 [RequireComponent(typeof(Camera))]
 public class GrainEffect : MonoBehaviour
 {
-    public float amount = 0.07f;
+    public float amount = 0.045f;
     public float staticAmount = 0f;
-    public float vignette = 0.7f;
+    public float vignette = 0.55f;
     public Color tint = Color.white;
     Material mat;
 

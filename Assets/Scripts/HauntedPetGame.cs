@@ -88,6 +88,7 @@ public class HauntedPetGame : MonoBehaviour
         bg.transform.position = new Vector3(0, 0.15f, 6f);
         bg.transform.localScale = new Vector3(14.4f, 7.6f, 1);
         dev.bgMat = bgMat;
+        bgT = bg.transform;
     }
 
     // ------------------------------------------------------------------ loop
@@ -100,6 +101,7 @@ public class HauntedPetGame : MonoBehaviour
 
         AnimateDevice(dt);
         TickTimers(dt);
+        FitBackground();
 
         switch (phase)
         {
@@ -121,6 +123,16 @@ public class HauntedPetGame : MonoBehaviour
     }
 
     void Go(Phase p) { phase = p; phaseT = 0; }
+
+    Transform bgT;
+    // Make the background exactly fill the camera view, whatever the window shape.
+    void FitBackground()
+    {
+        if (bgT == null) return;
+        float dist = bgT.position.z - cam.transform.position.z;
+        float h = 2f * dist * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+        bgT.localScale = new Vector3(h * cam.aspect, h, 1);
+    }
 
     // Returns 0 feed, 1 play, 2 sleep, 3 = other key, -1 = nothing
     int ReadInput()
@@ -186,7 +198,7 @@ public class HauntedPetGame : MonoBehaviour
         midnightSwitched = false; revealed = false; flap = 0; ending = -1; lastTickMinute = -1;
         dev.bgMat.mainTexture = worldDay;
         dev.shellMat.SetColor("_Color", new Color(1f, 0.62f, 0.82f, 0.38f));
-        grain.amount = 0.07f;
+        grain.amount = 0.045f;
         grain.tint = Color.white;
         sfx.Hatch();
         Go(Phase.Hatch);
@@ -355,7 +367,7 @@ public class HauntedPetGame : MonoBehaviour
             midnightSwitched = true;
             dev.bgMat.mainTexture = worldNight;
             dev.shellMat.SetColor("_Color", new Color(0.85f, 0.3f, 0.6f, 0.45f));
-            grain.amount = 0.12f;
+            grain.amount = 0.08f;
             grain.tint = new Color(1f, 0.92f, 1f);
             sfx.Reveal();
         }
@@ -485,12 +497,15 @@ public class HauntedPetGame : MonoBehaviour
 
     void DrawButtonIcons()
     {
-        string[][] icons = { Art.IconFood, Art.IconPlay, Art.IconSleep };
-        int[] xs = { 14, 45, 76 };
+        string[] words = { "FEED", "PLAY", "SLEEP" };
+        int[] cx = { 15, 48, 81 };
+        scr.Rect(0, 87, W, 9, Art.DarkPurple);
         for (int i = 0; i < 3; i++)
         {
-            scr.Rect(xs[i] - 2, 88, 11, 8, Art.DarkPurple);
-            scr.Sprite(icons[i], xs[i], 89, 1);
+            bool on = btnPress[i] > 0 || busy == i;
+            int w = PixelCanvas.TextW(words[i]) + 4;
+            scr.Rect(cx[i] - w / 2, 88, w, 7, on ? Art.HotPink : Art.Purple);
+            scr.TextCenter(words[i], cx[i], 89, Art.White);
         }
     }
 
@@ -637,8 +652,8 @@ public class HauntedPetGame : MonoBehaviour
             }
         }
         // hint text
-        string hint = "A  FEED     S  PLAY     D  SLEEP     (OR CLICK THE BUTTONS)";
-        c.TextCenter(hint, c.W / 2, c.H - 9, night ? Art.Pink : Art.White, 1, Art.DarkPurple);
+        string hint = "A: FEED   S: PLAY   D: SLEEP   (OR CLICK THE PINK BUTTONS)";
+        c.TextCenter(hint, c.W / 2, c.H - 12, night ? Art.Pink : Art.White, 1, Art.DarkPurple);
         c.Upload();
         return c.Tex;
     }

@@ -36,7 +36,7 @@ Shader "HauntedPet/Screen"
                 fixed4 c = tex2D(_MainTex, i.uv);
                 float2 g = frac(i.uv * _Res);
                 float grid = step(0.1, g.x) * step(0.1, g.y);
-                c.rgb *= lerp(0.8, 1.0, grid);
+                c.rgb *= lerp(0.93, 1.0, grid);
                 c.rgb = lerp(c.rgb, 1 - c.rgb, _Invert);
                 return fixed4(c.rgb * _Glow, 1);
             }
