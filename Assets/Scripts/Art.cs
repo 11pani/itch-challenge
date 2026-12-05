@@ -29,6 +29,7 @@ public static class Art
         {'B', C(0x120a16)}, {'R', C(0xff6fa8)}, {'Y', C(0xffe27a)}, {'G', C(0xd9c8e8)},
         {'V', C(0x9b6bd6)}, {'v', C(0xc9a6f2)}, {'D', C(0x5b2a6e)}, {'g', C(0xe8f4ff)},
         {'E', C(0xffffff)}, {'M', C(0xbff0e0)}, {'O', C(0xff8a3d)},
+        {'T', C(0xf6d2a8)}, {'n', C(0xc99566)}, {'N', C(0xc98f63)},
     };
 
     public static Color32 Col(char ch) => pal.TryGetValue(ch, out var c) ? c : new Color32(255, 0, 255, 255);
