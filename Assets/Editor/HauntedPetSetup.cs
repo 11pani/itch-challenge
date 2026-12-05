@@ -42,7 +42,7 @@ public static class HauntedPetSetup
 
     static void ApplySettings()
     {
-        PlayerSettings.productName = "Haunted Pet";
+        PlayerSettings.productName = "KOWAKAWA";
         PlayerSettings.defaultWebScreenWidth = 960;
         PlayerSettings.defaultWebScreenHeight = 600;
         PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled; // works on itch.io without server setup

@@ -1,12 +1,12 @@
 using UnityEngine;
 
-// HAUNTED PET — raise a kitten for one evening. At midnight you see what it really is.
+// KOWAKAWA (こわかわ, "scary-cute") — a haunted pet. Raise a kitten for one evening. At midnight you see what it really is.
 // Everything (camera, device, screen) is created by this script, so the scene only needs
 // one empty GameObject with this component on it.
 public class HauntedPetGame : MonoBehaviour
 {
     // =====================  EDIT WORDS & TUNING HERE  =====================
-    public static string Title = "HAUNTED PET";
+    public static string Title = "KOWAKAWA";
     const float DayLength = 40f;            // seconds of "evening" before midnight
     const int TotalEndings = 5;
 
@@ -76,6 +76,44 @@ public class HauntedPetGame : MonoBehaviour
         UpdateTitle(-1);
         scr.Upload();
         FitBackground();
+    }
+
+    // Edit mode only (used by Haunted Pet > Make Cover): after BuildEditPreview, draw a cute,
+    // slightly spooky evening moment on the little screen: the pet, a heart, a ghost in the window.
+    public Camera StageCoverMoment()
+    {
+        pet = Animals.All[0];
+        phase = Phase.Day; phaseT = DayLength * 0.62f;
+        petX = 40; petFlip = false; busy = -1; stareT = 0; blinkT = 3f; lightsOutT = 0; staticT = 0;
+        eventCD = 999f; windowGhostT = 1f; msgT = 0;
+        petSays = "STAY WITH ME"; petSaysT = 1f;
+        UpdateDay(-1, 0f);
+        scr.Upload();
+        return cam;
+    }
+
+    // ---- P = save a 630x500 PNG of the game view (for the itch.io cover). Not in WebGL. ----
+    System.Collections.IEnumerator SaveShot()
+    {
+        yield return new WaitForEndOfFrame();
+        var full = ScreenCapture.CaptureScreenshotAsTexture();
+        const int OW = 630, OH = 500;
+        // crop the middle to the cover's shape, then scale
+        float want = OW / (float)OH, have = full.width / (float)full.height;
+        Vector2 scale = have > want ? new Vector2(want / have, 1) : new Vector2(1, have / want);
+        Vector2 offset = new Vector2((1 - scale.x) / 2, (1 - scale.y) / 2);
+        var rt = RenderTexture.GetTemporary(OW, OH, 0);
+        Graphics.Blit(full, rt, scale, offset);
+        var prev = RenderTexture.active; RenderTexture.active = rt;
+        var outTex = new Texture2D(OW, OH, TextureFormat.RGB24, false);
+        outTex.ReadPixels(new Rect(0, 0, OW, OH), 0, 0); outTex.Apply();
+        RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+        string dir = System.IO.Path.Combine(Application.dataPath, "..", "Screenshots");
+        System.IO.Directory.CreateDirectory(dir);
+        string file = System.IO.Path.Combine(dir, "shot_" + System.DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
+        System.IO.File.WriteAllBytes(file, outTex.EncodeToPNG());
+        Destroy(full); Destroy(outTex);
+        Debug.Log("Haunted Pet: saved screenshot " + System.IO.Path.GetFullPath(file));
     }
 
     // Edit mode only: show the title screen on an already-baked device (nothing is saved).
@@ -212,6 +250,8 @@ public class HauntedPetGame : MonoBehaviour
         scr.Upload();
         dev.screenMat.SetFloat("_Invert", flickerT > 0 ? 1f : 0f);
         grain.staticAmount = staticT > 0 ? 0.35f : 0f;
+
+        if (Application.platform != RuntimePlatform.WebGLPlayer && Input.GetKeyDown(KeyCode.P)) StartCoroutine(SaveShot());
     }
 
     void Go(Phase p) { phase = p; phaseT = 0; }
