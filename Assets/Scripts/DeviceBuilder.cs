@@ -116,6 +116,21 @@ public static class DeviceBuilder
         }
 
         // ---- little bow next to the buttons ----
+        // Free model "Bowtie" by JuanG3D (CC BY 4.0, see CREDITS.md), in Y2K chrome-lavender.
+        // Falls back to two spheres if the model is missing.
+        var bowMesh = LoadModel("BowtieJuanG3D", 0);
+        if (bowMesh != null)
+        {
+            var bow = new GameObject("Bow");
+            bow.transform.SetParent(d.body, false);
+            bow.AddComponent<MeshFilter>().sharedMesh = bowMesh;
+            bow.AddComponent<MeshRenderer>().sharedMaterial = Mat("HP_Chrome");
+            bow.transform.localPosition = new Vector3(0.6f, -0.46f, FrontZ(0.6f, -0.46f) - 0.14f);
+            bow.transform.localRotation = Quaternion.Euler(-10, BowYaw - 20, 8);
+            bow.transform.localScale = Vector3.one * 0.42f; // mesh is normalized to width 1
+        }
+        else
+        {
         var bowL = Prim(PrimitiveType.Sphere, "BowL", d.body, btnMat);
         bowL.transform.localScale = new Vector3(0.12f, 0.08f, 0.05f);
         bowL.transform.localPosition = new Vector3(0.6f, -0.5f, FrontZ(0.6f, -0.5f) - 0.02f);
@@ -124,6 +139,7 @@ public static class DeviceBuilder
         bowR.transform.localScale = new Vector3(0.12f, 0.08f, 0.05f);
         bowR.transform.localPosition = new Vector3(0.72f, -0.5f, FrontZ(0.72f, -0.5f) - 0.02f);
         bowR.transform.localRotation = Quaternion.Euler(0, 0, -25);
+        }
 
         // ---- ball chain: a ring on top of the egg, then a closed loop of small touching beads ----
         var ring = Prim(PrimitiveType.Cylinder, "Ring", d.body, chainMat);
@@ -161,11 +177,88 @@ public static class DeviceBuilder
     };
     static readonly int[] FingerTips = { 2, 4, 6, 8 };
 
+    // ---- free models (Assets/ThirdParty/*/Resources) ----
+    const float BowYaw = 180f;       // turn the bow's front toward the camera
+    const float WingWidth = 1.5f;    // how far each imported wing reaches out from its pivot
+    static Material importedWingMat;
+
+    // Loads every mesh of a model from Resources and merges it into one normalized mesh.
+    // half: 0 = whole model, centered, width 1.  +1 / -1 = only the triangles on the +x / -x side,
+    // with the inner edge moved to x = 0 (that becomes the wing's hinge), width 1, centered in y.
+    static Mesh LoadModel(string res, int half)
+    {
+        var parts = Resources.LoadAll<Mesh>(res);
+        if (parts == null || parts.Length == 0) return null;
+        var verts = new System.Collections.Generic.List<Vector3>();
+        var tris = new System.Collections.Generic.List<int>();
+        var remap = new System.Collections.Generic.Dictionary<long, int>();
+        for (int pi = 0; pi < parts.Length; pi++)
+        {
+            var src = parts[pi];
+            if (!src.isReadable) continue;
+            var v = src.vertices;
+            for (int sm = 0; sm < src.subMeshCount; sm++)
+            {
+                var t = src.GetTriangles(sm);
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    float cx = (v[t[i]].x + v[t[i + 1]].x + v[t[i + 2]].x) / 3f;
+                    if (half > 0 && cx < 0) continue;
+                    if (half < 0 && cx > 0) continue;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        long key = ((long)pi << 32) | (uint)t[i + k];
+                        if (!remap.TryGetValue(key, out int ni)) { ni = verts.Count; verts.Add(v[t[i + k]]); remap[key] = ni; }
+                        tris.Add(ni);
+                    }
+                }
+            }
+        }
+        if (verts.Count == 0) return null;
+        var b = new Bounds(verts[0], Vector3.zero);
+        foreach (var p in verts) b.Encapsulate(p);
+        float s = 1f / Mathf.Max(0.0001f, b.size.x);
+        float ox = half > 0 ? b.min.x : half < 0 ? b.max.x : b.center.x;
+        for (int i = 0; i < verts.Count; i++)
+        {
+            var p = verts[i];
+            verts[i] = new Vector3((p.x - ox) * s, (p.y - b.center.y) * s, (p.z - b.center.z) * s);
+        }
+        var mesh = new Mesh { name = res + (half > 0 ? "_R" : half < 0 ? "_L" : "") };
+        if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        mesh.SetVertices(verts);
+        mesh.SetTriangles(tris, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
     static Transform MakeWing(string name, Transform parent, Material m, Material lineMat, bool left)
     {
         var pivot = new GameObject(name).transform;
         pivot.SetParent(parent, false);
         pivot.localPosition = new Vector3(left ? -0.9f : 0.9f, 0.25f, 0.05f);
+
+        // Free model "Bat wing" by Poly by Google (CC BY, see CREDITS.md).
+        // The file has both wings; take one side each. Falls back to the drawn wing if missing.
+        var wingMesh = LoadModel("bat wing", left ? -1 : 1);
+        if (wingMesh != null)
+        {
+            if (importedWingMat == null)
+            {
+                importedWingMat = Mat("HP_Jelly");
+                importedWingMat.SetColor("_Color", Hex(0xf1e6ff, 0.62f));
+                importedWingMat.SetColor("_ShadeColor", Hex(0xc8a6f0, 0.7f));
+                importedWingMat.SetFloat("_Cull", 0f);
+            }
+            var w = new GameObject(name + "Mesh");
+            w.transform.SetParent(pivot, false);
+            w.transform.localPosition = new Vector3(0, 0.22f, 0);
+            w.transform.localScale = Vector3.one * WingWidth;
+            w.AddComponent<MeshFilter>().sharedMesh = wingMesh;
+            w.AddComponent<MeshRenderer>().sharedMaterial = importedWingMat;
+            return pivot;
+        }
 
         float sx = left ? -1f : 1f;
         var center = new Vector2(0.45f, 0.22f);

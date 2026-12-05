@@ -1,0 +1,5 @@
+"Bowtie" by JuanG3D (https://sketchfab.com/juang3d)
+Source: https://sketchfab.com/3d-models/bowtie-fd50f489c15048e0b2548e06bb4df607
+License: CC BY 4.0 — http://creativecommons.org/licenses/by/4.0/
+Changes: converted from the downloaded bowtie.glb to OBJ (same geometry), rescaled and given a
+chrome-lavender shader in code (Assets/Scripts/DeviceBuilder.cs, Assets/Resources/Shaders/HP_Chrome.shader).
