@@ -28,7 +28,9 @@ public class HauntedPetGame : MonoBehaviour
     };
     // ======================================================================
 
-    enum Phase { Title, Hatch, Day, Midnight, Ending }
+    enum Phase { Title, HowTo, Hatch, Day, Midnight, Ending }
+    Animal pet = Animals.All[0];
+    bool shownHelp;
     Phase phase = Phase.Title;
     float phaseT;
 
@@ -106,6 +108,7 @@ public class HauntedPetGame : MonoBehaviour
         switch (phase)
         {
             case Phase.Title: UpdateTitle(press); break;
+            case Phase.HowTo: UpdateHowTo(press); break;
             case Phase.Hatch: UpdateHatch(); break;
             case Phase.Day: UpdateDay(press, dt); break;
             case Phase.Midnight: UpdateMidnight(press); break;
@@ -188,12 +191,31 @@ public class HauntedPetGame : MonoBehaviour
         scr.TextBox(Title, W / 2, 6, Art.White, Art.DarkPurple, 1);
         if ((int)(Time.time * 2) % 2 == 0) scr.TextBox("PRESS ANY BUTTON", W / 2, 80, Art.Yellow, Art.DarkPurple);
         scr.TextBox("ENDINGS " + UnlockedCount() + "/" + TotalEndings, W / 2, 16, Art.Pink, Art.DarkPurple);
-        if (press >= 0) StartHatch();
+        if (press >= 0)
+        {
+            if (!shownHelp) { shownHelp = true; Go(Phase.HowTo); }
+            else StartHatch();
+        }
+    }
+
+    // ------------------------------------------------------------------ HOW TO PLAY
+    void UpdateHowTo(int press)
+    {
+        DrawRoom(0.55f, false);
+        scr.RectBlend(3, 3, W - 6, H - 6, Art.Black, 0.85f);
+        scr.TextCenter("HOW TO PLAY", W / 2, 7, Art.Yellow);
+        scr.TextCenter("TAKE CARE OF ME\nUNTIL MIDNIGHT", W / 2, 18, Art.White);
+        scr.TextCenter("A: FEED  S: PLAY\nD: SLEEP", W / 2, 34, Art.Pink);
+        scr.TextCenter("HOW YOU CARE\nDECIDES WHAT\nIT BECOMES", W / 2, 48, Art.White);
+        scr.TextCenter("5 ENDINGS TO FIND", W / 2, 70, Art.Lavender);
+        if (phaseT > 0.6f && (int)(Time.time * 2) % 2 == 0) scr.TextCenter("PRESS ANY BUTTON", W / 2, 84, Art.Yellow);
+        if (phaseT > 0.6f && press >= 0) StartHatch();
     }
 
     void StartHatch()
     {
         stats = new int[3];
+        pet = Animals.All[Random.Range(0, Animals.All.Length)];
         busy = -1; petX = 40; petTarget = 40; eventCD = 6f; stareT = 0; msgT = 0; petSaysT = 0;
         midnightSwitched = false; revealed = false; flap = 0; ending = -1; lastTickMinute = -1;
         dev.bgMat.mainTexture = worldDay;
@@ -229,8 +251,8 @@ public class HauntedPetGame : MonoBehaviour
             if (t < 1.95f) scr.Clear(Art.White);
             else
             {
-                DrawPet(Art.CatIdle, 0);
-                scr.TextBox("IT HATCHED!", W / 2, 14, Art.White, Art.DarkPurple);
+                DrawPet(pet.idle, 0);
+                scr.TextBox("IT'S A " + pet.name + "!", W / 2, 14, Art.White, Art.DarkPurple);
             }
         }
         if (t > 3.0f) Go(Phase.Day);
@@ -294,14 +316,14 @@ public class HauntedPetGame : MonoBehaviour
             scr.Sprite(Art.Ball, (int)petX + (petFlip ? -8 : 34), by, 1);
         }
 
-        string[] frame = Art.CatIdle;
+        string[] frame = pet.idle;
         int jump = 0;
         blinkT -= dt;
-        if (blinkT < 0) { if (blinkT < -0.15f) blinkT = Random.Range(1.5f, 4f); else frame = Art.CatBlink; }
-        if (busy == 0) frame = ((int)(busyT * 8) % 2 == 0) ? Art.CatEat : Art.CatBlink;
+        if (blinkT < 0) { if (blinkT < -0.15f) blinkT = Random.Range(1.5f, 4f); else frame = pet.blink; }
+        if (busy == 0) frame = ((int)(busyT * 8) % 2 == 0) ? pet.eat : pet.blink;
         if (busy == 1) jump = (int)(Mathf.Abs(Mathf.Sin(busyT * 7f)) * 6f);
-        if (sleeping) frame = Art.CatBlink;
-        if (stareT > 0) frame = Art.CatStare;
+        if (sleeping) frame = pet.blink;
+        if (stareT > 0) frame = pet.stare;
         DrawPet(frame, jump, stareT > 0 ? false : petFlip);
 
         if (busy == 0 || busy == 1) scr.Sprite(Art.Heart, (int)petX + 14, 44 - (int)((1.3f - busyT) * 8), 1);
@@ -385,7 +407,7 @@ public class HauntedPetGame : MonoBehaviour
                 float rate = Mathf.Lerp(3f, 20f, (t - 0.6f) / 2f);
                 bool showForm = ((int)(t * rate)) % 2 == 1;
                 if (showForm) DrawForm(Endings[ending].sprite, 0);
-                else DrawPet(Art.CatStare, 0);
+                else DrawPet(pet.stare, 0);
             }
             else if (t >= 2.6f)
             {
@@ -493,6 +515,11 @@ public class HauntedPetGame : MonoBehaviour
         string s = clockGlitchT > 0 ? (Random.value < 0.5f ? "??:??" : "00:00") : (mins / 60).ToString("00") + ":" + (mins % 60).ToString("00");
         scr.Rect(1, 1, 22, 9, Art.DarkPurple);
         scr.Text(s, 3, 3, p > 0.8f ? Art.HotPink : Art.White);
+        // time left until midnight
+        scr.Rect(25, 1, 70, 9, Art.DarkPurple);
+        scr.Rect(27, 4, 50, 3, Art.Outline);
+        scr.Rect(27, 4, (int)(50 * (1f - p)), 3, p > 0.8f ? Art.HotPink : Art.Pink);
+        scr.Text("12AM", 79, 3, Art.Yellow);
     }
 
     void DrawButtonIcons()
@@ -542,7 +569,7 @@ public class HauntedPetGame : MonoBehaviour
         if (p > 0.15f) scr.Ellipse(wx + 27, wy + 8, 3, 3, Color.Lerp(new Color(1f, 0.9f, 0.6f), new Color(1f, 0.98f, 0.9f), p));
         if (ghostInWindow)
         {
-            scr.Sprite(Art.CatIdle, wx + 10, wy + 12, 1, false, 1f, new Color32(10, 6, 16, 255));
+            scr.Sprite(pet.idle, wx + 10, wy + 12, 1, false, 1f, new Color32(10, 6, 16, 255));
             scr.Rect(wx + 13, wy + 19, 1, 1, Art.White);
             scr.Rect(wx + 21, wy + 19, 1, 1, Art.White);
         }
