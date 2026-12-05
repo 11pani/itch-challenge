@@ -60,23 +60,45 @@ public class HauntedPetGame : MonoBehaviour
     // ------------------------------------------------------------------ setup
     void Awake()
     {
-        Shader.SetGlobalVector("_HP_LightDir", new Vector4(-0.45f, 0.6f, -0.65f, 0));
         Application.targetFrameRate = 60;
+        BuildWorldObjects(null);
+        sfx = gameObject.AddComponent<Sfx>();
+    }
 
+    // Edit mode only (called by the editor script HauntedPetPreview): build the same camera,
+    // device and background under `parent`, and draw the title screen once, so the scene
+    // can be seen without pressing Play. Nothing here is saved; Play mode is unchanged.
+    public void BuildEditPreview(Transform parent)
+    {
+        BuildWorldObjects(parent);
+        phase = Phase.Title;
+        UpdateTitle(-1);
+        scr.Upload();
+        FitBackground();
+    }
+
+    void BuildWorldObjects(Transform parent)
+    {
+        bool preview = parent != null;
+        Shader.SetGlobalVector("_HP_LightDir", new Vector4(-0.45f, 0.6f, -0.65f, 0));
         scr = new PixelCanvas(W, H);
 
         var camGO = new GameObject("Camera");
+        if (preview) camGO.transform.SetParent(parent, false);
         cam = camGO.AddComponent<Camera>();
         cam.transform.position = new Vector3(0, 0.15f, -7.5f);
         cam.fieldOfView = 30f;
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = Color.black;
         camGO.tag = "MainCamera";
-        camGO.AddComponent<AudioListener>();
-        grain = camGO.AddComponent<GrainEffect>();
-        sfx = gameObject.AddComponent<Sfx>();
+        if (!preview)
+        {
+            camGO.AddComponent<AudioListener>();
+            grain = camGO.AddComponent<GrainEffect>();
+        }
 
         dev = DeviceBuilder.Build(scr.Tex);
+        if (preview) dev.root.SetParent(parent, false);
 
         // world background
         worldDay = BuildWorld(false);
@@ -84,7 +106,8 @@ public class HauntedPetGame : MonoBehaviour
         var bgMat = DeviceBuilder.Mat("HP_Unlit");
         bgMat.mainTexture = worldDay;
         var bg = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        Destroy(bg.GetComponent<Collider>());
+        DeviceBuilder.Kill(bg.GetComponent<Collider>());
+        if (preview) bg.transform.SetParent(parent, false);
         bg.name = "Background";
         bg.GetComponent<Renderer>().sharedMaterial = bgMat;
         bg.transform.position = new Vector3(0, 0.15f, 6f);

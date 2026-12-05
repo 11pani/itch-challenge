@@ -19,12 +19,19 @@ public static class DeviceBuilder
 
     static Color Hex(int h, float a = 1f) => new Color((h >> 16) / 255f, (h >> 8 & 255) / 255f, (h & 255) / 255f, a);
 
+    // Destroy in Play mode, DestroyImmediate in edit mode (for the edit-mode preview).
+    public static void Kill(Object o)
+    {
+        if (o == null) return;
+        if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o);
+    }
+
     static GameObject Prim(PrimitiveType t, string name, Transform parent, Material m, bool keepCollider = false)
     {
         var go = GameObject.CreatePrimitive(t);
         go.name = name;
         go.transform.SetParent(parent, false);
-        if (!keepCollider) Object.Destroy(go.GetComponent<Collider>());
+        if (!keepCollider) Kill(go.GetComponent<Collider>());
         go.GetComponent<Renderer>().sharedMaterial = m;
         return go;
     }
