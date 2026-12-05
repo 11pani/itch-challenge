@@ -11,4 +11,13 @@ public class ThirdPartyModelImport : AssetPostprocessor
         mi.isReadable = true;
         mi.materialImportMode = ModelImporterMaterialImportMode.None; // we use our own materials
     }
+
+    // Kenney sparkle textures are 512px; the click sparkles are tiny, so keep them small in the build.
+    void OnPreprocessTexture()
+    {
+        if (!assetPath.StartsWith("Assets/ThirdParty/KenneyParticlePack/")) return;
+        var ti = (TextureImporter)assetImporter;
+        ti.maxTextureSize = 128;
+        ti.wrapMode = UnityEngine.TextureWrapMode.Clamp;
+    }
 }
