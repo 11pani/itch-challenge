@@ -27,6 +27,16 @@ public static class HauntedPetPreview
         var game = Object.FindFirstObjectByType<HauntedPetGame>();
         if (game == null) return;
 
+        // Already baked into real scene objects: no preview copy, just show the title on its screen.
+        var baked = Object.FindFirstObjectByType<DeviceRefs>();
+        if (baked != null)
+        {
+            try { game.PaintBakedScreen(baked); }
+            catch (System.Exception e) { Debug.LogWarning("Haunted Pet screen preview failed: " + e.Message); }
+            SceneView.RepaintAll();
+            return;
+        }
+
         var root = new GameObject(RootName);
         try { game.BuildEditPreview(root.transform); }
         catch (System.Exception e) { Debug.LogWarning("Haunted Pet preview failed: " + e.Message); }
