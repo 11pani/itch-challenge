@@ -1,0 +1,4 @@
+"Bat wing" by Poly by Google
+Source: https://poly.pizza/m/ci_ZOYQ5fRM
+License: Creative Commons Attribution (CC BY 3.0) — https://creativecommons.org/licenses/by/3.0/
+Changes: split into left/right wings, rescaled and recolored in code (Assets/Scripts/DeviceBuilder.cs).
