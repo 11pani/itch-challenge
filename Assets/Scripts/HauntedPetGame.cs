@@ -77,11 +77,75 @@ public class HauntedPetGame : MonoBehaviour
         FitBackground();
     }
 
+    // Edit mode only: show the title screen on an already-baked device (nothing is saved).
+    public void PaintBakedScreen(DeviceRefs refs)
+    {
+        Shader.SetGlobalVector("_HP_LightDir", new Vector4(-0.45f, 0.6f, -0.65f, 0));
+        scr = new PixelCanvas(W, H);
+        phase = Phase.Title;
+        UpdateTitle(-1);
+        scr.Upload();
+        if (refs.screen == null) return;
+        var block = new MaterialPropertyBlock();
+        refs.screen.GetPropertyBlock(block);
+        block.SetTexture("_MainTex", scr.Tex);
+        refs.screen.SetPropertyBlock(block);
+    }
+
+    // rest pose of the device, so the animation moves around wherever it was placed
+    Vector3 rootPos; Quaternion rootRot = Quaternion.identity, wingLRot = Quaternion.identity, wingRRot = Quaternion.identity;
+    Vector3[] buttonScale;
+    Color shellDay = new Color(1f, 0.62f, 0.82f, 0.38f);
+
+    void RememberRestPose()
+    {
+        rootPos = dev.root.position; rootRot = dev.root.rotation;
+        wingLRot = dev.wingL.localRotation; wingRRot = dev.wingR.localRotation;
+        buttonScale = new Vector3[3];
+        for (int i = 0; i < 3; i++) buttonScale[i] = dev.buttons[i].localScale;
+    }
+
+    // Use the real objects baked into the scene (see DeviceRefs).
+    void AdoptBaked(DeviceRefs refs)
+    {
+        cam = refs.cam != null ? refs.cam : Camera.main;
+        if (cam == null) cam = new GameObject("Camera").AddComponent<Camera>();
+        if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
+        grain = cam.GetComponent<GrainEffect>();
+        if (grain == null) grain = cam.gameObject.AddComponent<GrainEffect>();
+
+        dev = new Device
+        {
+            root = refs.transform, body = refs.body, wingL = refs.wingL, wingR = refs.wingR,
+            screen = refs.screen != null ? refs.screen.transform : null,
+        };
+        for (int i = 0; i < 3; i++) dev.buttons[i] = refs.buttons[i];
+        dev.shellMat = refs.shell.material;        // per-play copy: the saved material stays as you set it
+        shellDay = dev.shellMat.GetColor("_Color");
+        dev.screenMat = refs.screen.material;
+        dev.screenMat.mainTexture = scr.Tex;
+        refs.screen.SetPropertyBlock(null);
+
+        worldDay = BuildWorld(false);
+        worldNight = BuildWorld(true);
+        if (refs.background != null)
+        {
+            dev.bgMat = refs.background.material;
+            dev.bgMat.mainTexture = worldDay;
+            bgT = refs.background.transform;
+        }
+        else dev.bgMat = DeviceBuilder.Mat("HP_Unlit");
+        RememberRestPose();
+    }
+
     void BuildWorldObjects(Transform parent)
     {
         bool preview = parent != null;
         Shader.SetGlobalVector("_HP_LightDir", new Vector4(-0.45f, 0.6f, -0.65f, 0));
         scr = new PixelCanvas(W, H);
+
+        var baked = preview ? null : Object.FindFirstObjectByType<DeviceRefs>();
+        if (baked != null) { AdoptBaked(baked); return; }
 
         var camGO = new GameObject("Camera");
         if (preview) camGO.transform.SetParent(parent, false);
@@ -114,6 +178,7 @@ public class HauntedPetGame : MonoBehaviour
         bg.transform.localScale = new Vector3(14.4f, 7.6f, 1);
         dev.bgMat = bgMat;
         bgT = bg.transform;
+        RememberRestPose();
     }
 
     // ------------------------------------------------------------------ loop
@@ -190,19 +255,22 @@ public class HauntedPetGame : MonoBehaviour
     {
         float t = Time.time;
         Vector2 m = new Vector2(Input.mousePosition.x / Mathf.Max(1, Screen.width) - 0.5f, Input.mousePosition.y / Mathf.Max(1, Screen.height) - 0.5f);
-        dev.root.rotation = Quaternion.Euler(Mathf.Sin(t * 0.9f) * 3f + m.y * 10f, Mathf.Sin(t * 0.6f) * 6f - m.x * 14f, Mathf.Sin(t * 0.7f) * 2f);
+        dev.root.rotation = rootRot * Quaternion.Euler(Mathf.Sin(t * 0.9f) * 3f + m.y * 10f, Mathf.Sin(t * 0.6f) * 6f - m.x * 14f, Mathf.Sin(t * 0.7f) * 2f);
         float shake = (phase == Phase.Midnight && phaseT < 2.5f) ? 0.03f : 0f;
-        dev.root.position = new Vector3(Random.Range(-shake, shake), Mathf.Sin(t * 1.3f) * 0.06f + Random.Range(-shake, shake), 0);
+        dev.root.position = rootPos + new Vector3(Random.Range(-shake, shake), Mathf.Sin(t * 1.3f) * 0.06f + Random.Range(-shake, shake), 0);
 
         float target = (phase == Phase.Midnight || phase == Phase.Ending) && ending == 1 ? 1f : 0f;
         flap = Mathf.MoveTowards(flap, target, dt);
         float speed = Mathf.Lerp(2.2f, 14f, flap), amp = Mathf.Lerp(10f, 35f, flap);
         float a = Mathf.Sin(t * speed) * amp;
-        dev.wingL.localRotation = Quaternion.Euler(0, a, 0);
-        dev.wingR.localRotation = Quaternion.Euler(0, -a, 0);
+        dev.wingL.localRotation = wingLRot * Quaternion.Euler(0, a, 0);
+        dev.wingR.localRotation = wingRRot * Quaternion.Euler(0, -a, 0);
 
         for (int i = 0; i < 3; i++)
-            dev.buttons[i].localScale = new Vector3(0.24f, btnPress[i] > 0 ? 0.035f : 0.07f, 0.24f);
+        {
+            var s = buttonScale[i];
+            dev.buttons[i].localScale = new Vector3(s.x, btnPress[i] > 0 ? s.y * 0.5f : s.y, s.z);
+        }
     }
 
     // ------------------------------------------------------------------ TITLE
@@ -242,7 +310,7 @@ public class HauntedPetGame : MonoBehaviour
         busy = -1; petX = 40; petTarget = 40; eventCD = 6f; stareT = 0; msgT = 0; petSaysT = 0;
         midnightSwitched = false; revealed = false; flap = 0; ending = -1; lastTickMinute = -1;
         dev.bgMat.mainTexture = worldDay;
-        dev.shellMat.SetColor("_Color", new Color(1f, 0.62f, 0.82f, 0.38f));
+        dev.shellMat.SetColor("_Color", shellDay);
         grain.amount = 0.045f;
         grain.tint = Color.white;
         sfx.Hatch();
