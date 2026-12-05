@@ -9,3 +9,11 @@ Haunted Pet uses these free 3D models. Thank you to the authors!
 
 Files and license notes are in `Assets/ThirdParty/`.
 Everything else (code, shaders, pixel art, sounds) was made for this project.
+
+## CC0 (no credit required, but thank you!)
+
+| Asset | Author | Link | License | Used for |
+|---|---|---|---|---|
+| Particle Pack (star_06, star_08, circle_05) | Kenney | https://kenney.nl/assets/particle-pack | [CC0](http://creativecommons.org/publicdomain/zero/1.0/) | Sparkles when you click |
+
+The holographic mouse cursor is drawn in code (Assets/Scripts/CursorAndSparkles.cs).

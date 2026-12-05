@@ -63,6 +63,7 @@ public class HauntedPetGame : MonoBehaviour
         Application.targetFrameRate = 60;
         BuildWorldObjects(null);
         sfx = gameObject.AddComponent<Sfx>();
+        gameObject.AddComponent<CursorAndSparkles>(); // holo cursor + click sparkles
     }
 
     // Edit mode only (called by the editor script HauntedPetPreview): build the same camera,
