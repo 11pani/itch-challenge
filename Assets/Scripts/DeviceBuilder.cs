@@ -118,16 +118,26 @@ public static class DeviceBuilder
         bowR.transform.localPosition = new Vector3(0.72f, -0.5f, FrontZ(0.72f, -0.5f) - 0.02f);
         bowR.transform.localRotation = Quaternion.Euler(0, 0, -25);
 
-        // ---- ball chain hanging from the top right ----
-        for (int i = 0; i < 16; i++)
+        // ---- ball chain: a ring on top of the egg, then a closed loop of small touching beads ----
+        var ring = Prim(PrimitiveType.Cylinder, "Ring", d.body, chainMat);
+        ring.transform.localScale = new Vector3(0.14f, 0.02f, 0.14f);
+        ring.transform.localRotation = Quaternion.Euler(90, 0, 0);
+        ring.transform.localPosition = new Vector3(0.5f, 1.1f, 0f);
+        Vector3 p0 = new Vector3(0.42f, 1.14f, 0f), p1 = new Vector3(0.15f, 2.05f, -0.03f);
+        Vector3 p2 = new Vector3(1.05f, 2.05f, -0.03f), p3 = new Vector3(0.6f, 1.14f, 0f);
+        int beads = 48;
+        for (int i = 0; i <= beads; i++)
         {
-            float t = i / 15f;
-            Vector3 a = new Vector3(0.55f, 1.0f, 0f), c = new Vector3(1.05f, 1.75f, 0f), e = new Vector3(1.25f, 0.55f, -0.1f);
-            Vector3 p = Vector3.Lerp(Vector3.Lerp(a, c, t), Vector3.Lerp(c, e, t), t);
-            var ball = Prim(PrimitiveType.Sphere, "Chain" + i, d.body, chainMat);
-            ball.transform.localScale = Vector3.one * 0.07f;
-            ball.transform.localPosition = p;
+            float t = i / (float)beads, u = 1f - t;
+            Vector3 p = u * u * u * p0 + 3f * u * u * t * p1 + 3f * u * t * t * p2 + t * t * t * p3;
+            var bead = Prim(PrimitiveType.Sphere, "Bead" + i, d.body, chainMat);
+            bead.transform.localScale = Vector3.one * 0.05f;
+            bead.transform.localPosition = p;
         }
+        var clasp = Prim(PrimitiveType.Capsule, "Clasp", d.body, chainMat);
+        clasp.transform.localScale = new Vector3(0.06f, 0.06f, 0.06f);
+        clasp.transform.localPosition = new Vector3(0.51f, 1.18f, -0.02f);
+        clasp.transform.localRotation = Quaternion.Euler(0, 0, 90);
 
         // ---- bat wings ----
         d.wingL = MakeWing("WingL", d.root, d.wingMat, lineMat, true);
