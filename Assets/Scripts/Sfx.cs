@@ -34,6 +34,33 @@ public class Sfx : MonoBehaviour
     public void Jingle() => src.PlayOneShot(jingle);
     public void Tick() => src.PlayOneShot(tick);
 
+    // jelly "boing" when you tap the egg: a soft sliding blip, 3 pitches picked at random
+    AudioClip[] boing;
+    public void Boing()
+    {
+        if (boing == null) boing = new[] { Slide(520f, 300f, 0.16f, 0.32f), Slide(600f, 340f, 0.15f, 0.3f), Slide(460f, 260f, 0.17f, 0.32f) };
+        src.PlayOneShot(boing[Random.Range(0, boing.Length)]);
+    }
+
+    static AudioClip Slide(float from, float to, float len, float vol)
+    {
+        int count = Mathf.CeilToInt(len * Rate);
+        float[] data = new float[count];
+        float phase = 0;
+        for (int i = 0; i < count; i++)
+        {
+            float k = i / (float)count;
+            float f = Mathf.Lerp(from, to, Mathf.Sqrt(k)) * (1f + 0.06f * Mathf.Sin(k * 60f));   // wobbly like jelly
+            phase += f / Rate;
+            float tri = 1f - 4f * Mathf.Abs(Mathf.Repeat(phase, 1f) - 0.5f);                    // soft triangle wave
+            float env = Mathf.Min(1f, i / (Rate * 0.005f)) * (1f - k) * (1f - k);
+            data[i] = tri * vol * env;
+        }
+        var clip = AudioClip.Create("boing", count, 1, Rate, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+
     static AudioClip Tone(float[] notes, float noteLen, float vol, bool wobble = false)
     {
         int per = Mathf.CeilToInt(noteLen * Rate);

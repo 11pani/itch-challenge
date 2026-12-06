@@ -142,6 +142,39 @@ public class HauntedPetGame : MonoBehaviour
         wingLRot = dev.wingL.localRotation; wingRRot = dev.wingR.localRotation;
         buttonScale = new Vector3[3];
         for (int i = 0; i < 3; i++) buttonScale[i] = dev.buttons[i].localScale;
+        bodyScale = dev.body != null ? dev.body.localScale : Vector3.one;
+
+        // the jelly shell can be tapped (the buttons sit in front of it, so they still win the click)
+        shellT = dev.body != null ? dev.body.Find("Shell") : null;
+        if (shellT != null && Application.isPlaying && shellT.GetComponent<Collider>() == null)
+        {
+            var mc = shellT.gameObject.AddComponent<MeshCollider>();
+            mc.sharedMesh = shellT.GetComponent<MeshFilter>().sharedMesh;
+        }
+    }
+
+    // ---- tapping the egg ----
+    Vector3 bodyScale = Vector3.one;
+    Transform shellT;
+    float squashT, hopT;
+    const float SquashTime = 0.45f, HopTime = 0.4f;
+
+    void TapEgg()
+    {
+        squashT = SquashTime;
+        if (phase == Phase.Day && busy < 0)
+        {
+            float p = Mathf.Clamp01(phaseT / DayLength);
+            if (p > 0.7f && Random.value < 0.35f)
+            {   // late at night it doesn't always like being poked...
+                stareT = 0.9f; sfx.Creepy();
+                petSays = Random.value < 0.5f ? "DON'T." : "STOP THAT"; petSaysT = 0.9f;
+                return;
+            }
+            hopT = HopTime;
+            petSays = Random.value < 0.5f ? "!" : "HEHE"; petSaysT = 0.6f;
+        }
+        sfx.Boing();
     }
 
     // Use the real objects baked into the scene (see DeviceRefs).
@@ -277,8 +310,11 @@ public class HauntedPetGame : MonoBehaviour
         {
             var ray = cam.ScreenPointToRay(Input.mousePosition);
             if (Physics.Raycast(ray, out var hit, 50f))
+            {
                 for (int i = 0; i < 3; i++)
                     if (hit.transform == dev.buttons[i]) return Pressed(i);
+                if (hit.transform == shellT) TapEgg();
+            }
         }
         return -1;
     }
@@ -288,7 +324,7 @@ public class HauntedPetGame : MonoBehaviour
     void TickTimers(float dt)
     {
         msgT -= dt; petSaysT -= dt; flickerT -= dt; lightsOutT -= dt; stareT -= dt;
-        windowGhostT -= dt; staticT -= dt; clockGlitchT -= dt;
+        windowGhostT -= dt; staticT -= dt; clockGlitchT -= dt; squashT -= dt; hopT -= dt;
         for (int i = 0; i < 3; i++) btnPress[i] -= dt;
     }
 
@@ -311,6 +347,14 @@ public class HauntedPetGame : MonoBehaviour
         {
             var s = buttonScale[i];
             dev.buttons[i].localScale = new Vector3(s.x, btnPress[i] > 0 ? s.y * 0.5f : s.y, s.z);
+        }
+
+        // jelly squash-and-stretch after a tap
+        if (dev.body != null)
+        {
+            float k = Mathf.Clamp01(squashT / SquashTime);           // 1 -> 0
+            float w = Mathf.Sin((1f - k) * Mathf.PI * 3f) * 0.09f * k;
+            dev.body.localScale = new Vector3(bodyScale.x * (1f + w), bodyScale.y * (1f - w), bodyScale.z * (1f + w * 0.5f));
         }
     }
 
@@ -338,7 +382,7 @@ public class HauntedPetGame : MonoBehaviour
         scr.TextCenter("HOW TO PLAY", W / 2, 7, Art.Yellow);
         scr.TextCenter("TAKE CARE OF ME\nUNTIL MIDNIGHT", W / 2, 18, Art.White);
         scr.TextCenter("A: FEED  S: PLAY\nD: SLEEP", W / 2, 34, Art.Pink);
-        scr.TextCenter("HOW YOU CARE\nDECIDES WHAT\nIT BECOMES", W / 2, 48, Art.White);
+        scr.TextCenter("WHAT YOU DO MOST\nDECIDES WHAT\nIT BECOMES", W / 2, 48, Art.White);
         scr.TextCenter("5 ENDINGS TO FIND", W / 2, 70, Art.Lavender);
         if (phaseT > 0.6f && (int)(Time.time * 2) % 2 == 0) scr.TextCenter("PRESS ANY BUTTON", W / 2, 84, Art.Yellow);
         if (phaseT > 0.6f && press >= 0) StartHatch();
@@ -454,6 +498,7 @@ public class HauntedPetGame : MonoBehaviour
         if (blinkT < 0) { if (blinkT < -0.15f) blinkT = Random.Range(1.5f, 4f); else frame = pet.blink; }
         if (busy == 0) frame = ((int)(busyT * 8) % 2 == 0) ? pet.eat : pet.blink;
         if (busy == 1) jump = (int)(Mathf.Abs(Mathf.Sin(busyT * 7f)) * 6f);
+        if (hopT > 0) jump = Mathf.Max(jump, (int)(Mathf.Sin((1f - hopT / HopTime) * Mathf.PI) * 6f));
         if (sleeping) frame = pet.blink;
         if (stareT > 0) frame = pet.stare;
         DrawPet(frame, jump, stareT > 0 ? false : petFlip);
@@ -612,9 +657,27 @@ public class HauntedPetGame : MonoBehaviour
             scr.Rect(sx + i * 10, 70, 8, 8, i == ending ? Art.HotPink : got ? Art.Pink : Art.DarkPurple);
             if (!got) scr.Text("?", sx + i * 10 + 3, 71, Art.Lavender);
         }
-        scr.TextBox((newUnlock ? "NEW! " : "") + "ENDING " + found + "/" + TotalEndings, W / 2, 80, Art.White, Art.Black);
+        // every 2 seconds, swap the ending count for a hint about an ending you haven't found yet
+        string hint = LockedHint();
+        bool showHint = hint != null && phaseT > 2.5f && ((int)(phaseT / 2f)) % 2 == 1;
+        if (showHint) scr.TextBox(hint, W / 2, 80, Art.Yellow, Art.Black);
+        else scr.TextBox((newUnlock ? "NEW! " : "") + "ENDING " + found + "/" + TotalEndings, W / 2, 80, Art.White, Art.Black);
         if (phaseT > 1.2f && (int)(Time.time * 2) % 2 == 0) scr.TextBox("ONE MORE TRY?", W / 2, 89, Art.Yellow, Art.HotPink);
         if (phaseT > 1.2f && press >= 0) StartHatch();
+    }
+
+    // one hint per ending (same order as Endings): what you did most during the evening
+    static readonly string[] EndingHints = {
+        "HINT: FEED A LOT", "HINT: PLAY A LOT", "HINT: SLEEP A LOT", "HINT: A BIT OF ALL", "HINT: DO NOTHING...",
+    };
+
+    // a hint for an ending not found yet (they take turns), or null if you found them all
+    string LockedHint()
+    {
+        var locked = new System.Collections.Generic.List<int>();
+        for (int i = 0; i < TotalEndings; i++) if (PlayerPrefs.GetInt("HP_end_" + i, 0) == 0) locked.Add(i);
+        if (locked.Count == 0) return null;
+        return EndingHints[locked[(int)(Time.time / 4f) % locked.Count]];
     }
 
     int UnlockedCount()
@@ -658,13 +721,17 @@ public class HauntedPetGame : MonoBehaviour
     {
         string[] words = { "FEED", "PLAY", "SLEEP" };
         int[] cx = { 15, 48, 81 };
-        scr.Rect(0, 87, W, 9, Art.DarkPurple);
+        scr.Rect(0, 86, W, 10, Art.DarkPurple);
+        int most = Mathf.Max(stats[0], Mathf.Max(stats[1], stats[2]));
         for (int i = 0; i < 3; i++)
         {
             bool on = btnPress[i] > 0 || busy == i;
             int w = PixelCanvas.TextW(words[i]) + 4;
-            scr.Rect(cx[i] - w / 2, 88, w, 7, on ? Art.HotPink : Art.Purple);
-            scr.TextCenter(words[i], cx[i], 89, Art.White);
+            scr.Rect(cx[i] - w / 2, 87, w, 7, on ? Art.HotPink : Art.Purple);
+            scr.TextCenter(words[i], cx[i], 88, Art.White);
+            // how many times you did it: a little bar under the word (the biggest one is yellow)
+            int bw = Mathf.Min(30, stats[i] * 3);
+            if (bw > 0) scr.Rect(cx[i] - bw / 2, 94, bw, 2, stats[i] == most ? Art.Yellow : Art.Lavender);
         }
     }
 
