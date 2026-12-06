@@ -310,27 +310,42 @@ public static class DeviceBuilder
     }
 
     // Wavy white frame with a pink inner line; transparent outside.
-    static Texture2D MakeBezelTexture()
+    // Wavy white frame around the screen: a rounded square with 4 big even waves on every side.
+    // Made at high resolution with smooth (bilinear + mipmap) filtering so the edge looks clean.
+    public static Texture2D MakeBezelTexture()
     {
-        const int N = 132;
-        var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp };
+        const int N = 512;
+        var tex = new Texture2D(N, N, TextureFormat.RGBA32, true) { filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4 };
         var px = new Color32[N * N];
-        Color32 white = new Color32(255, 246, 251, 255), pink = new Color32(255, 159, 208, 255), clear = new Color32(0, 0, 0, 0);
+        Color32 white = new Color32(255, 246, 251, 255), pink = new Color32(255, 159, 208, 255);
         float half = N / 2f;
+        float screenHalf = half / 1.32f;          // the screen quad is 1/1.32 of the bezel
+        float outer = half - 22f, radius = 24f;   // rounded square the waves sit on
+        const int Waves = 4;                      // big waves per side (whole number, so every side ends the same way)
+        const float Amp = 11f;                    // wave height in pixels
+        float perSide = (outer - radius) * 2f;
         for (int y = 0; y < N; y++)
             for (int x = 0; x < N; x++)
             {
-                float dx = Mathf.Abs(x + 0.5f - half), dy = Mathf.Abs(y + 0.5f - half);
-                // wavy edge
-                float along = (dx > dy) ? y : x;
-                float wave = Mathf.Sin(along * 0.18f) * 2.5f;
-                float edge = Mathf.Max(dx, dy) - wave;
-                Color32 c = clear;
-                if (edge < half - 3) c = white;
-                if (Mathf.Max(dx, dy) < 52 && Mathf.Max(dx, dy) >= 50) c = pink;
+                float px0 = x + 0.5f - half, py0 = y + 0.5f - half;
+                float ax = Mathf.Abs(px0), ay = Mathf.Abs(py0);
+                // signed distance to the rounded square
+                float qx = ax - (outer - radius), qy = ay - (outer - radius);
+                float d = Mathf.Sqrt(Mathf.Max(qx, 0) * Mathf.Max(qx, 0) + Mathf.Max(qy, 0) * Mathf.Max(qy, 0)) + Mathf.Min(Mathf.Max(qx, qy), 0) - radius;
+                // big waves, measured along each straight side so all 4 sides line up; corners stay round
+                float along = qx > qy ? py0 : px0;
+                float inCorner = (qx > 0 && qy > 0) ? 1f : 0f;
+                float bump = inCorner > 0 ? Amp : Mathf.Cos((along + perSide / 2f) / perSide * Waves * 2f * Mathf.PI) * Amp;
+                float edge = d - bump;
+                float a = Mathf.Clamp01(0.5f - edge / 1.5f);          // ~1.5px soft edge
+                Color32 c = white;
+                float m = Mathf.Max(ax, ay);
+                if (m >= screenHalf - 3f && m < screenHalf + 7f) c = pink; // pink rim that tucks under the screen edge
+                c.a = (byte)(a * 255);
                 px[y * N + x] = c;
             }
-        tex.SetPixels32(px); tex.Apply();
+        tex.SetPixels32(px);
+        tex.Apply(true);
         return tex;
     }
 }
