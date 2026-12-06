@@ -25,3 +25,10 @@ A / S / D (or click the three buttons): feed / play / sleep.
 - In Play mode, press **P** to save a 630x500 screenshot to `Screenshots/`.
 
 See `CREDITS.md` for the free assets used.
+
+## How to play
+You have one evening (40 seconds) with your baby pet. Press **A / S / D** (or click the pink buttons) to **feed / play / sleep**.
+The little bars under FEED / PLAY / SLEEP show what you've done most. At midnight the pet shows what it really is:
+- fed the most: **Greedy Ghost** · played the most: **Little Imp** · slept the most: **Clear Ghost**
+- about the same of all three: **Little Angel** · almost nothing (under 3 actions): **???**
+Tap the jelly egg itself for a boing (late at night it may not like that...). Find all 5 endings!
