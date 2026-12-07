@@ -26,10 +26,18 @@ public class HauntedPetGame : MonoBehaviour
         new Ending { name = "LITTLE ANGEL", line = "THANK YOU FOR RAISING ME.",       sprite = Art.FormAngel },
         new Ending { name = "???",          line = "MY TURN TO RAISE YOU.",           sprite = Art.FormEye },
     };
+
+    // ---- GHOST MEMORY: a pet you neglected comes back as a ghost in your next runs ----
+    const int NeglectBelow = 8;             // fewer actions than this in one evening = neglected
+    const int MaxGhosts = 3;
+    static readonly string[] GhostLines = { "YOU FORGOT ME", "REMEMBER ME?", "I WAS HERE FIRST", "DON'T FORGET\nTHIS ONE" };
     // ======================================================================
 
     enum Phase { Title, HowTo, Hatch, Day, Midnight, Ending }
     Animal pet = Animals.All[0];
+    int petIndex;
+    int ghostCount; int[] ghostPets = new int[MaxGhosts];
+    string ghostNote;                       // shown on the ending card ("IT WILL REMEMBER" / "ONE CAN REST NOW")
     bool shownHelp;
     Phase phase = Phase.Title;
     float phaseT;
@@ -62,6 +70,7 @@ public class HauntedPetGame : MonoBehaviour
     {
         Application.targetFrameRate = 60;
         BuildWorldObjects(null);
+        LoadGhosts();
         sfx = gameObject.AddComponent<Sfx>();
         gameObject.AddComponent<CursorAndSparkles>(); // holo cursor + click sparkles
     }
@@ -391,7 +400,8 @@ public class HauntedPetGame : MonoBehaviour
     void StartHatch()
     {
         stats = new int[3];
-        pet = Animals.All[Random.Range(0, Animals.All.Length)];
+        petIndex = Random.Range(0, Animals.All.Length);
+        pet = Animals.All[petIndex];
         busy = -1; petX = 40; petTarget = 40; eventCD = 6f; stareT = 0; msgT = 0; petSaysT = 0;
         midnightSwitched = false; revealed = false; flap = 0; ending = -1; lastTickMinute = -1;
         dev.bgMat.mainTexture = worldDay;
@@ -431,7 +441,11 @@ public class HauntedPetGame : MonoBehaviour
                 scr.TextBox("IT'S A " + pet.name + "!", W / 2, 14, Art.White, Art.DarkPurple);
             }
         }
-        if (t > 3.0f) Go(Phase.Day);
+        if (t > 3.0f)
+        {
+            Go(Phase.Day);
+            if (ghostCount > 0) { msg = GhostLines[Random.Range(0, GhostLines.Length)]; msgT = 2.2f; sfx.Creepy(); }
+        }
     }
 
     // ------------------------------------------------------------------ DAY
@@ -629,6 +643,7 @@ public class HauntedPetGame : MonoBehaviour
     {
         bool isNew = PlayerPrefs.GetInt("HP_end_" + ending, 0) == 0;
         PlayerPrefs.SetInt("HP_end_" + ending, 1);
+        UpdateGhosts();
         PlayerPrefs.Save();
         newUnlock = isNew;
         Go(Phase.Ending);
@@ -661,6 +676,7 @@ public class HauntedPetGame : MonoBehaviour
         string hint = LockedHint();
         bool showHint = hint != null && phaseT > 2.5f && ((int)(phaseT / 2f)) % 2 == 1;
         if (showHint) scr.TextBox(hint, W / 2, 80, Art.Yellow, Art.Black);
+        else if (ghostNote != null && phaseT < 2.5f) scr.TextBox(ghostNote, W / 2, 80, Art.Lavender, Art.Black);
         else scr.TextBox((newUnlock ? "NEW! " : "") + "ENDING " + found + "/" + TotalEndings, W / 2, 80, Art.White, Art.Black);
         if (phaseT > 1.2f && (int)(Time.time * 2) % 2 == 0) scr.TextBox("ONE MORE TRY?", W / 2, 89, Art.Yellow, Art.HotPink);
         if (phaseT > 1.2f && press >= 0) StartHatch();
@@ -793,6 +809,54 @@ public class HauntedPetGame : MonoBehaviour
 
         // night falls over the whole room
         scr.Darken(new Color32(30, 16, 60, 255), p * 0.38f);
+
+        if (Application.isPlaying) DrawGhosts(p);
+    }
+
+    // ------------------------------------------------------------------ GHOST MEMORY
+    void LoadGhosts()
+    {
+        ghostCount = Mathf.Clamp(PlayerPrefs.GetInt("HP_ghosts", 0), 0, MaxGhosts);
+        for (int i = 0; i < MaxGhosts; i++)
+            ghostPets[i] = Mathf.Clamp(PlayerPrefs.GetInt("HP_ghost_" + i, 0), 0, Animals.All.Length - 1);
+    }
+
+    // Called once at the end of a run. Neglected pet -> one more ghost. Cared-for pet -> one ghost can rest.
+    void UpdateGhosts()
+    {
+        int total = stats[0] + stats[1] + stats[2];
+        ghostNote = null;
+        if (total < NeglectBelow)
+        {
+            if (ghostCount < MaxGhosts) { ghostPets[ghostCount] = petIndex; ghostCount++; }
+            else { ghostPets[0] = ghostPets[1]; ghostPets[1] = ghostPets[2]; ghostPets[2] = petIndex; }
+            ghostNote = "IT WILL REMEMBER";
+        }
+        else if (ghostCount > 0)
+        {
+            ghostCount--;
+            ghostNote = "ONE CAN REST NOW";
+        }
+        PlayerPrefs.SetInt("HP_ghosts", ghostCount);
+        for (int i = 0; i < MaxGhosts; i++) PlayerPrefs.SetInt("HP_ghost_" + i, ghostPets[i]);
+    }
+
+    // Faint, see-through pets from earlier runs, floating in the corners of the room.
+    void DrawGhosts(float p)
+    {
+        int[,] spots = { { 76, 24 }, { 3, 26 }, { 78, 44 } };
+        for (int i = 0; i < ghostCount; i++)
+        {
+            float t = Time.time + i * 1.7f;
+            // they fade in and out, and get clearer as midnight comes (and when your pet stares)
+            float a = Mathf.Lerp(0.3f, 0.55f, p) * (0.7f + 0.3f * Mathf.Sin(t * 1.3f));
+            if (stareT > 0) a = 0.75f;
+            if ((int)(t * 7f) % 23 == 0) continue;       // tiny flicker
+            int bob = (int)(Mathf.Sin(t * 1.1f) * 2f);
+            var g = Animals.All[ghostPets[i]];
+            bool closed = (int)(t * 0.5f) % 4 == 0;
+            scr.Sprite(closed ? g.blink : g.idle, spots[i, 0], spots[i, 1] + bob, 1, i % 2 == 1, a);   // its own colours, see-through
+        }
     }
 
     // Black background with pink lace: scallops, net and spiral roses.
